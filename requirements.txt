@@ -1,0 +1,6 @@
+numpy>=1.26,<3
+soundcard>=0.4.3
+faster-whisper>=1.1.0
+ deep-translator>=1.11.4
+edge-tts>=7.0.0
+pygame>=2.5.2
