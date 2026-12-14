@@ -28,7 +28,7 @@ jobs:
       - name: Build standalone application folder
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --onedir --name "实时翻译助手" --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all av --collect-all soundcard --collect-all pygame "实时翻译助手.py"
+          pyinstaller --noconfirm --clean --windowed --onedir --name "实时翻译助手" --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all av --collect-all soundcard "实时翻译助手.py"
       - name: Include instructions
         shell: pwsh
         run: |
