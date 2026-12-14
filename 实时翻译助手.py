@@ -93,7 +93,11 @@ class App:
             self.ui(self.set_status, f"正在监听：{speaker.name}")
             mapping = {"英语":"en", "日语":"ja", "韩语":"ko", "法语":"fr", "德语":"de", "西班牙语":"es"}
             language = mapping.get(self.lang.get())
-            with speaker.recorder(samplerate=RATE, channels=1) as recorder:
+            # Capture system playback via the loopback microphone for the default speaker.
+            loopback_mic = sc.get_microphone(id=speaker.name, include_loopback=True)
+            if loopback_mic is None:
+                raise RuntimeError("无法找到默认扬声器对应的系统声音采集设备。")
+            with loopback_mic.recorder(samplerate=RATE, channels=1) as recorder:
                 while self.running:
                     if self.speaking.is_set():
                         time.sleep(0.15)
