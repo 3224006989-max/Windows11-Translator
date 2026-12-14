@@ -1,13 +1,11 @@
 # -*- coding: utf-8 -*-
 """Windows 11 system-audio speech translator."""
-import os, tempfile, threading, time, asyncio, tkinter as tk
+import threading, time, tkinter as tk
 from tkinter import ttk, messagebox
 import numpy as np
 import soundcard as sc
 from faster_whisper import WhisperModel
 from deep_translator import GoogleTranslator, MyMemoryTranslator
-import edge_tts
-import pygame
 
 RATE = 16000
 CHUNK_SECONDS = 5
@@ -16,13 +14,11 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title("Windows 11 实时翻译助手")
-        root.geometry("760x570")
+        root.geometry("760x520")
         root.minsize(660, 500)
         self.running = False
-        self.speaking = threading.Event()
         self.lang = tk.StringVar(value="自动识别")
         self.model_size = tk.StringVar(value="small")
-        self.voice = tk.StringVar(value="晓晓（普通话女声）")
         self.status = tk.StringVar(value="就绪。首次启动会下载语音识别模型。")
         self.build_ui()
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -30,7 +26,7 @@ class App:
     def build_ui(self):
         pad = {"padx": 12, "pady": 5}
         ttk.Label(self.root, text="实时语音翻译", font=("Microsoft YaHei UI", 19, "bold")).pack(anchor="w", padx=14, pady=(12, 2))
-        ttk.Label(self.root, text="电脑播放外语 → 自动识别 → 翻译成中文 → 扬声器播报").pack(anchor="w", padx=14)
+        ttk.Label(self.root, text="电脑播放外语 → 自动识别 → 翻译成中文 → 屏幕显示").pack(anchor="w", padx=14)
         box = ttk.LabelFrame(self.root, text="设置", padding=10)
         box.pack(fill="x", **pad)
         ttk.Label(box, text="原语言").grid(row=0, column=0, sticky="w", padx=5, pady=5)
@@ -39,9 +35,6 @@ class App:
         ttk.Label(box, text="识别模型").grid(row=0, column=2, padx=5)
         ttk.Combobox(box, textvariable=self.model_size, state="readonly", width=10,
                      values=["base", "small", "medium"]).grid(row=0, column=3, padx=5)
-        ttk.Label(box, text="中文语音").grid(row=1, column=0, sticky="w", padx=5, pady=5)
-        ttk.Combobox(box, textvariable=self.voice, state="readonly", width=18,
-                     values=["晓晓（普通话女声）", "云希（普通话男声）"]).grid(row=1, column=1, padx=5)
         bar = ttk.Frame(self.root)
         bar.pack(fill="x", padx=14, pady=5)
         self.start_btn = ttk.Button(bar, text="▶ 开始翻译", command=self.start)
@@ -57,7 +50,7 @@ class App:
         scroll.pack(side="right", fill="y")
         self.output.configure(yscrollcommand=scroll.set)
         self.output.tag_configure("zh", foreground="#1459a6", font=("Microsoft YaHei UI", 12, "bold"))
-        ttk.Label(self.root, text="提示：本程序捕获 Windows 默认播放设备的系统声音。识别在本机运行，翻译和语音播报需要网络。", wraplength=720).pack(anchor="w", padx=14, pady=(0, 10))
+        ttk.Label(self.root, text="提示：本程序捕获 Windows 默认播放设备的系统声音。识别在本机运行，在线翻译需要网络。", wraplength=720).pack(anchor="w", padx=14, pady=(0, 10))
 
     def ui(self, fn, *args):
         self.root.after(0, lambda: fn(*args))
@@ -99,9 +92,6 @@ class App:
                 raise RuntimeError("无法找到默认扬声器对应的系统声音采集设备。")
             with loopback_mic.recorder(samplerate=RATE, channels=1) as recorder:
                 while self.running:
-                    if self.speaking.is_set():
-                        time.sleep(0.15)
-                        continue
                     audio = recorder.record(numframes=RATE * CHUNK_SECONDS)
                     mono = np.asarray(audio, dtype=np.float32).reshape(-1)
                     if mono.size == 0 or np.max(np.abs(mono)) < 0.008:
@@ -134,7 +124,6 @@ class App:
                         continue
                     if translated:
                         self.ui(self.log, f"中文：{translated}", "zh")
-                        self.speak(translated)
             self.ui(self.set_status, "已停止。")
         except Exception as e:
             self.ui(self.set_status, f"运行出错：{e}")
@@ -144,35 +133,8 @@ class App:
             self.ui(self.start_btn.configure, state="normal")
             self.ui(self.stop_btn.configure, state="disabled")
 
-    def speak(self, text):
-        self.speaking.set()
-        path = None
-        try:
-            voice = "zh-CN-XiaoxiaoNeural" if self.voice.get().startswith("晓晓") else "zh-CN-YunxiNeural"
-            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
-                path = f.name
-            async def make_audio():
-                await edge_tts.Communicate(text, voice).save(path)
-            asyncio.run(make_audio())
-            if not pygame.mixer.get_init():
-                pygame.mixer.init()
-            pygame.mixer.music.load(path)
-            pygame.mixer.music.play()
-            while pygame.mixer.music.get_busy() and self.running:
-                time.sleep(0.1)
-            pygame.mixer.music.stop()
-        except Exception as e:
-            self.ui(self.set_status, f"语音播报失败：{e}")
-        finally:
-            self.speaking.clear()
-            if path:
-                try: os.remove(path)
-                except OSError: pass
-
     def close(self):
         self.running = False
-        try: pygame.mixer.quit()
-        except Exception: pass
         self.root.destroy()
 
 if __name__ == "__main__":
