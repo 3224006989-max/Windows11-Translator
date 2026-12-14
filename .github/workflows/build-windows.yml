@@ -1,0 +1,46 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+      - name: Build standalone application folder
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name "实时翻译助手" --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all av --collect-all soundcard --collect-all pygame "实时翻译助手.py"
+      - name: Include instructions
+        shell: pwsh
+        run: |
+          Copy-Item "使用说明.md" "dist/实时翻译助手/使用说明.md"
+          @'
+          @echo off
+          cd /d "%~dp0"
+          start "" "实时翻译助手.exe"
+          '@ | Set-Content -Encoding ASCII "dist/实时翻译助手/启动助手.bat"
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows11-Translator-Windows-x64
+          path: dist/实时翻译助手/
+          if-no-files-found: error
