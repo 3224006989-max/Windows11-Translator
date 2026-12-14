@@ -5,7 +5,7 @@ from tkinter import ttk, messagebox
 import numpy as np
 import soundcard as sc
 from faster_whisper import WhisperModel
-from deep_translator import GoogleTranslator
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 import edge_tts
 import pygame
 
@@ -111,10 +111,26 @@ class App:
                     if not source:
                         continue
                     self.ui(self.log, f"原文（{info.language}）：{source}")
-                    try:
-                        translated = GoogleTranslator(source="auto", target="zh-CN").translate(source)
-                    except Exception as e:
-                        self.ui(self.set_status, f"翻译暂不可用：{e}")
+                    # 中文原文无需翻译，避免重复调用在线翻译服务。
+                    if info.language == "zh":
+                        continue
+                    translated = None
+                    errors = []
+                    # 首选 Google；失败时自动切换 MyMemory 备用翻译服务。
+                    for translator_name, translator in (
+                        ("Google", lambda: GoogleTranslator(source=info.language or "auto", target="zh-CN").translate(source)),
+                        ("备用", lambda: MyMemoryTranslator(source=info.language or "en", target="zh-CN").translate(source)),
+                    ):
+                        try:
+                            translated = translator()
+                            if translated:
+                                if translator_name == "备用":
+                                    self.ui(self.set_status, "Google 翻译不可用，已切换备用翻译服务。")
+                                break
+                        except Exception as e:
+                            errors.append(f"{translator_name}: {e}")
+                    if not translated:
+                        self.ui(self.set_status, "翻译暂不可用；Google 和备用翻译服务均连接失败。")
                         continue
                     if translated:
                         self.ui(self.log, f"中文：{translated}", "zh")
